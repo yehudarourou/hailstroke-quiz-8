@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>חידון מכת ברד</title>
+    <!-- External Libraries -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Assistant', sans-serif;
+            background: linear-gradient(135deg, #0f172a 0%, #1e40af 100%);
+            min-height: 100vh;
+            margin: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            overflow-x: hidden;
+        }
+
+        .glass {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 24px;
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.5);
+        }
+
+        .answer-card {
+            transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+            cursor: pointer;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .answer-card:hover {
+            transform: scale(1.02);
+            background: rgba(255, 255, 255, 0.2);
+            border-color: rgba(255, 255, 255, 0.4);
+        }
+
+        .logo-fixed {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            width: 100px;
+            z-index: 1000;
+        }
+
+        .footer {
+            position: fixed;
+            bottom: 12px;
+            width: 100%;
+            text-align: center;
+            font-size: 0.85rem;
+            opacity: 0.7;
+            letter-spacing: 0.5px;
+        }
+
+        .progress-bar-fill {
+            transition: width 0.6s ease-in-out;
+        }
+
+        .hidden-section { display: none; }
+
+        .score-red { color: #f87171; }
+        .score-orange { color: #fb923c; }
+        .score-green { color: #4ade80; }
+
+        .review-correct { background-color: rgba(34, 197, 94, 0.3); border: 2px solid #22c55e; }
+        .review-wrong { background-color: rgba(239, 68, 68, 0.3); border: 2px solid #ef4444; }
+        .review-actual-correct { background-color: rgba(34, 197, 94, 0.15); border: 2px dashed #4ade80; }
+
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-slide { animation: slideIn 0.5s ease-out forwards; }
+    </style>
+</head>
+<body>
+
+    <!-- Logo -->
+    <img src="logo.png" alt="Logo" class="logo-fixed" onerror="this.style.display='none'">
+
+    <div id="app" class="w-full max-w-2xl px-4 py-8">
+        
+        <!-- Welcome Screen -->
+        <div id="start-screen" class="glass p-10 text-center animate-slide">
+            <div class="mb-8">
+                <div class="w-32 h-32 mx-auto bg-blue-500/20 rounded-full flex items-center justify-center mb-6 border border-white/20">
+                    <svg class="w-16 h-16 text-blue-200" fill="currentColor" viewBox="0 0 24 24">
+                        <path d="M11 20H13V22H11V20M6 16H8V20H6V16M11 15H13V18H11V15M16 16H18V20H16V16M17 2H7C5.9 2 5 2.9 5 4V13C5 14.1 5.9 15 7 15H9V14H7V4H17V14H15V15H17C18.1 15 19 14.1 19 13V4C19 2.9 18.1 2 17 2Z" />
+                    </svg>
+                </div>
+                <h1 class="text-5xl font-bold mb-4">חידון מכת ברד</h1>
+                <p class="text-xl text-blue-100/80 italic">"ויהי ברד ואש מתלקחת בתוך הברד..."</p>
+            </div>
+            <button onclick="quiz.start()" class="group relative inline-flex items-center justify-center px-12 py-4 font-bold text-white transition-all duration-200 bg-blue-600 font-pj rounded-full focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-gray-900 hover:bg-blue-500 shadow-xl">
+                התחל בחידון
+            </button>
+        </div>
+
+        <!-- Quiz Screen -->
+        <div id="quiz-screen" class="hidden-section glass p-8 animate-slide">
+            <div class="flex justify-between items-center mb-6">
+                <span id="q-counter" class="text-sm font-medium opacity-70">שאלה 1/10</span>
+                <span id="live-score" class="px-3 py-1 bg-white/10 rounded-full text-sm">נקודות: 0</span>
+            </div>
+            
+            <div class="w-full bg-white/10 h-2 rounded-full mb-10 overflow-hidden">
+                <div id="progress" class="progress-bar-fill bg-blue-400 h-full w-0"></div>
+            </div>
+
+            <h2 id="question-text" class="text-2xl font-bold mb-8 leading-snug h-20 flex items-center"></h2>
+
+            <div id="options-grid" class="grid grid-cols-1 gap-4">
+                <!-- Options injected via JS -->
+            </div>
+        </div>
+
+        <!-- Final Results Screen -->
+        <div id="result-screen" class="hidden-section glass p-10 text-center animate-slide">
+            <div id="trophy" class="text-7xl mb-6"></div>
+            <h2 class="text-3xl font-bold mb-2">התוצאה שלך</h2>
+            <div id="final-score-val" class="text-8xl font-black my-6">0</div>
+            <p id="feedback-msg" class="text-xl mb-10 opacity-90 leading-relaxed max-w-md mx-auto"></p>
+
+            <div class="flex flex-col sm:flex-row gap-4 justify-center">
+                <button onclick="quiz.start()" class="bg-white/10 hover:bg-white/20 border border-white/20 px-8 py-3 rounded-xl transition">נסה שוב</button>
+                <button onclick="quiz.downloadResult()" class="bg-blue-600 hover:bg-blue-500 px-8 py-3 rounded-xl transition font-bold shadow-lg">שמור תוצאה</button>
+                <button onclick="quiz.openReview()" class="bg-purple-600 hover:bg-purple-500 px-8 py-3 rounded-xl transition font-bold">צפה בתשובות</button>
+            </div>
+        </div>
+
+        <!-- Review Mode Screen -->
+        <div id="review-screen" class="hidden-section glass p-8 animate-slide">
+            <div class="flex justify-between items-center mb-8 border-b border-white/10 pb-4">
+                <h3 class="text-xl font-bold">סקירת תשובות</h3>
+                <button onclick="quiz.closeReview()" class="hover:bg-white/10 p-2 rounded-full">✕</button>
+            </div>
+
+            <div id="review-body" class="mb-10 min-h-[300px]">
+                <!-- Question review content -->
+            </div>
+
+            <div class="flex items-center justify-between gap-4">
+                <button id="rev-prev" class="px-6 py-2 bg-white/10 rounded-lg disabled:opacity-30">הקודם</button>
+                <span id="rev-page" class="font-bold opacity-80">1 / 10</span>
+                <button id="rev-next" class="px-6 py-2 bg-white/10 rounded-lg disabled:opacity-30">הבא</button>
+            </div>
+        </div>
+
+    </div>
+
+    <div class="footer font-medium">
+        מו"פ אמית | מקיף אמי"ת ב"ש
+    </div>
+
+    <script>
+        const quizData = [
+            {
+                q: "מה היה הייחוד הנסיי במבנה של הברד במצרים?",
+                a: ["היה בו אש וקרח משולבים יחדיו", "הוא ירד רק ביום ולא בלילה", "הוא היה עשוי מזהב וכסף", "הוא לא הרטיב את האדמה"],
+                c: 0
+            },
+            {
+                q: "איזו אזהרה נתן משה לפרעה כדי להציל את המצרים מהמוות?",
+                a: ["להכניס את המקנה ואת העבדים לבתים", "לברוח לכיוון ארץ גושן", "לכסות את השדות בבדים עבים", "להתפלל אל השמיים"],
+                c: 0
+            },
+            {
+                q: "מי מבין המצרים ניצל מהמכה?",
+                a: ["הירא את דבר ה' שהניס עבדיו לבתים", "החרטומים שהשתמשו בלחשים", "רק פרעה ומשפחתו הקרובה", "אף אחד, כולם נפגעו מהמכה"],
+                c: 0
+            },
+            {
+                q: "מדוע הפשתה והשעורה הוכו בברד?",
+                a: ["כי השעורה הייתה אביב והפשתה גבעול", "כי הן היו המאכל האהוב על פרעה", "כי הן היו בשלות לקציר ראשון", "כי הן צמחו הכי גבוה בשדה"],
+                c: 0
+            },
+            {
+                q: "מדוע החיטה והכוסמת לא הוכו במכה?",
+                a: ["כי אפילות הנה (מאוחרות)", "כי הן צמחו בתוך מחסנים סגורים", "כי הן היו מיועדות לבני ישראל", "כי הברד לא פגע בגידולי קרקע"],
+                c: 0
+            },
+            {
+                q: "מה הייתה הודאתו של פרעה בשיא המכה?",
+                a: ["ה' הצדיק ואני ועמי הרשעים", "משה הוא הנביא האמיתי", "אין אלוהים מלבד אלוהי העברים", "אני מוכן לשלוח את כל העם"],
+                c: 0
+            },
+            {
+                q: "כמה זמן ארכה מכת הברד לפי המדרש?",
+                a: ["שבעה ימים", "יום אחד בלבד", "חודש ימים", "ארבעים דקות"],
+                c: 0
+            },
+            {
+                q: "מה קרה לברד שטרם הגיע לאדמה כשמשה התפלל?",
+                a: ["הוא נתלה באוויר ולא ירד ארצה", "הוא הפך לגשם רגיל", "הוא נעלם מיד וחזר לשמיים", "הוא הפך לעננים לבנים"],
+                c: 0
+            },
+            {
+                q: "מי הרים את ידו לשמיים כדי להביא את הברד?",
+                a: ["משה", "אהרון", "פרעה", "יהושע"],
+                c: 0
+            },
+            {
+                q: "מה הייתה המטרה של מכה זו לפי הפסוקים?",
+                a: ["בעבור תדע כי אין כמוני בכל הארץ", "כדי להשמיד את צבא מצרים", "להפחיד את פרעה בלבד", "להחזיר את הגשם למצרים"],
+                c: 0
+            }
+        ];
+
+        class QuizManager {
+            constructor() {
+                this.shuffledQuestions = [];
+                this.currentIdx = 0;
+                this.score = 0;
+                this.userChoices = [];
+                this.reviewIdx = 0;
+            }
+
+            shuffle(arr) {
+                return arr.sort(() => Math.random() - 0.5);
+            }
+
+            start() {
+                this.currentIdx = 0;
+                this.score = 0;
+                this.userChoices = [];
+                
+                // Shuffle questions and their internal options
+                this.shuffledQuestions = this.shuffle(quizData.map(item => {
+                    const options = item.a.map((text, i) => ({ text, isCorrect: i === item.c }));
+                    return { q: item.q, options: this.shuffle(options) };
+                }));
+
+                document.querySelectorAll('.glass').forEach(el => el.classList.add('hidden-section'));
+                document.getElementById('quiz-screen').classList.remove('hidden-section');
+                this.loadQuestion();
+            }
+
+            loadQuestion() {
+                const q = this.shuffledQuestions[this.currentIdx];
+                document.getElementById('q-counter').innerText = `שאלה ${this.currentIdx + 1} / ${this.shuffledQuestions.length}`;
+                document.getElementById('live-score').innerText = `נקודות: ${this.score}`;
+                document.getElementById('progress').style.width = `${((this.currentIdx) / this.shuffledQuestions.length) * 100}%`;
+                document.getElementById('question-text').innerText = q.q;
+
+                const grid = document.getElementById('options-grid');
+                grid.innerHTML = '';
+                const labels = ['א', 'ב', 'ג', 'ד'];
+
+                q.options.forEach((opt, i) => {
+                    const btn = document.createElement('div');
+                    btn.className = 'answer-card glass p-5 rounded-2xl flex items-center gap-4';
+                    btn.innerHTML = `
+                        <div class="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center font-bold text-blue-300 border border-white/10">${labels[i]}</div>
+                        <div class="text-lg font-medium">${opt.text}</div>
+                    `;
+                    btn.onclick = () => this.handleSelection(i);
+                    grid.appendChild(btn);
+                });
+            }
+
+            handleSelection(idx) {
+                const q = this.shuffledQuestions[this.currentIdx];
+                this.userChoices.push(idx);
+                if (q.options[idx].isCorrect) this.score += 10;
+
+                this.currentIdx++;
+                if (this.currentIdx < this.shuffledQuestions.length) {
+                    this.loadQuestion();
+                } else {
+                    this.end();
+                }
+            }
+
+            end() {
+                document.getElementById('quiz-screen').classList.add('hidden-section');
+                const screen = document.getElementById('result-screen');
+                screen.classList.remove('hidden-section');
+                
+                const scoreEl = document.getElementById('final-score-val');
+                const msgEl = document.getElementById('feedback-msg');
+                const trophyEl = document.getElementById('trophy');
+                
+                scoreEl.innerText = this.score;
+
+                if (this.score >= 80) {
+                    scoreEl.className = "text-8xl font-black my-6 score-green";
+                    msgEl.innerText = "מדהים! הידע שלך במכת ברד הוא פשוט פלא. כל הכבוד על השליטה בחומר!";
+                    trophyEl.innerText = "🏆";
+                    confetti({ particleCount: 150, spread: 70, origin: { y: 0.6 } });
+                } else if (this.score >= 50) {
+                    scoreEl.className = "text-8xl font-black my-6 score-orange";
+                    msgEl.innerText = "עבודה טובה! ניכר שיש לך הבנה בסיסית יפה של המכה, עם עוד קצת חזרה תגיע לשלמות.";
+                    trophyEl.innerText = "⭐";
+                } else {
+                    scoreEl.className = "text-8xl font-black my-6 score-red";
+                    msgEl.innerText = "לא נורא! מכת ברד היא נושא עמוק עם פרטים רבים. מומלץ לעבור שוב על הסקירה ולנסות שנית.";
+                    trophyEl.innerText = "📖";
+                }
+            }
+
+            openReview() {
+                this.reviewIdx = 0;
+                document.getElementById('result-screen').classList.add('hidden-section');
+                document.getElementById('review-screen').classList.remove('hidden-section');
+                this.renderReview();
+
+                document.getElementById('rev-next').onclick = () => {
+                    if (this.reviewIdx < this.shuffledQuestions.length - 1) {
+                        this.reviewIdx++;
+                        this.renderReview();
+                    }
+                };
+                document.getElementById('rev-prev').onclick = () => {
+                    if (this.reviewIdx > 0) {
+                        this.reviewIdx--;
+                        this.renderReview();
+                    }
+                };
+            }
+
+            renderReview() {
+                const q = this.shuffledQuestions[this.reviewIdx];
+                const choiceIdx = this.userChoices[this.reviewIdx];
+                const body = document.getElementById('review-body');
+                const labels = ['א', 'ב', 'ג', 'ד'];
+
+                document.getElementById('rev-page').innerText = `${this.reviewIdx + 1} / ${this.shuffledQuestions.length}`;
+                document.getElementById('rev-prev').disabled = this.reviewIdx === 0;
+                document.getElementById('rev-next').disabled = this.reviewIdx === this.shuffledQuestions.length - 1;
+
+                let optionsHtml = q.options.map((opt, i) => {
+                    let cls = "p-4 rounded-xl mb-3 flex items-center gap-3 border border-white/5 bg-white/5";
+                    if (i === choiceIdx) {
+                        cls = opt.isCorrect ? "review-correct" : "review-wrong";
+                    } else if (opt.isCorrect) {
+                        cls = "review-actual-correct";
+                    }
+                    return `<div class="${cls}"><span class="font-bold">${labels[i]}.</span> ${opt.text}</div>`;
+                }).join('');
+
+                const points = q.options[choiceIdx].isCorrect ? 10 : 0;
+
+                body.innerHTML = `
+                    <div class="flex justify-between items-start mb-6">
+                        <h4 class="text-xl font-bold flex-1">${q.q}</h4>
+                        <span class="text-sm font-bold bg-white/10 px-2 py-1 rounded">${points}/10 נק'</span>
+                    </div>
+                    <div>${optionsHtml}</div>
+                `;
+            }
+
+            closeReview() {
+                document.getElementById('review-screen').classList.add('hidden-section');
+                document.getElementById('result-screen').classList.remove('hidden-section');
+            }
+
+            async downloadResult() {
+                const btnContainer = document.querySelector('#result-screen .flex');
+                btnContainer.style.opacity = '0';
+                
+                try {
+                    const canvas = await html2canvas(document.getElementById('result-screen'), {
+                        backgroundColor: '#0f172a',
+                        scale: 2
+                    });
+                    const link = document.createElement('a');
+                    link.download = `תוצאת_חידון_ברד_${this.score}.png`;
+                    link.href = canvas.toDataURL();
+                    link.click();
+                } catch (e) {
+                    console.error(e);
+                } finally {
+                    btnContainer.style.opacity = '1';
+                }
+            }
+        }
+
+        const quiz = new QuizManager();
+    </script>
+</body>
+</html>
+
